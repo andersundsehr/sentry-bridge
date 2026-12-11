@@ -149,4 +149,25 @@ class InitialTest extends TestCase
         $result->assertOutput('to do: 0 queued entries');
         $result->assertOutput('done');
     }
+
+    /**
+     * A cron job (e.g. mittwald mStudio) runs the flush command in another working directory:
+     * the relative queue directory must still point into the project, where web requests write the queue.
+     */
+    #[Test]
+    public function canExecuteSentryAsyncFlushOutsideOfTheProjectPath(): void
+    {
+        $workingDirectory = sys_get_temp_dir() . '/sentry-bridge-test-' . bin2hex(random_bytes(8));
+        mkdir($workingDirectory);
+        try {
+            $mockApi = new MockApi();
+            $typo3 = escapeshellarg(getcwd() . '/vendor/bin/typo3');
+            $result = $mockApi->executeScript('sh -c ' . escapeshellarg('cd ' . escapeshellarg($workingDirectory) . ' && exec ' . $typo3 . ' andersundsehr:sentry-async:flush -vvv'));
+            $result->assertOk();
+            $result->assertOutput('done');
+            self::assertDirectoryDoesNotExist($workingDirectory . '/var', 'The queue directory must not be resolved against the working directory');
+        } finally {
+            exec('rm -rf ' . escapeshellarg($workingDirectory));
+        }
+    }
 }
